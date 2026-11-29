@@ -256,7 +256,14 @@ def is_cloudfront_403_stop(collector, report):
     if report.get('error') != 'RuntimeError: HTTP 403; stop class' or report.get('snapshot_changed'):
         return False
     refusals = [r for r in collector.requests if r.get('status') == 403]
-    if not refusals or any(r.get('status') not in (200, 429, 403) for r in collector.requests):
+    if not refusals:
+        return False
+    for r in collector.requests:
+        st = r.get('status')
+        if st in (200, 429, 403):
+            continue
+        if st is None and str(r.get('error', '')).startswith('CancelledError:'):
+            continue
         return False
     return all(is_cloudfront_block(collector.out, r) for r in refusals)
 
@@ -296,7 +303,7 @@ def network_error(error):return bool(error) and error.startswith(('ClientOSError
 def unrecovered_refusal(report):
     statuses = report.get('statuses', {})
     recovered_403 = int(report.get('first_cloudfront_403_recovered') is True)
-    recoverable_cf_403 = bool(report.get('cloudfront_403')) and statuses.get('403', 0) == 1 + recovered_403
+    recoverable_cf_403 = bool(report.get('cloudfront_403')) and statuses.get('403', 0) >= 1 + recovered_403
     return '401' in statuses or (statuses.get('403', 0) > recovered_403 and not recoverable_cf_403)
 
 def decide(report,control,task):
